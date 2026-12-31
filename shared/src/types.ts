@@ -557,6 +557,33 @@ export interface GenerationLog {
   error: string | null;
 }
 
+export interface ImageSettings {
+  /** Vollständiger txt2img- oder OpenAI images/generations-Endpunkt. */
+  endpoint: string;
+  /** Optionales Standardbildmodell aus einer Anbieter-/Modellsammlung (z. B. llama-swap). */
+  model?: ModelRef | null;
+  /** Optional: Bearer-Token für APIs mit Authentifizierung (nur serverseitig). */
+  apiKey: string;
+  /** Öffentliches Flag: ob serverseitig ein Key gespeichert ist. */
+  hasApiKey?: boolean;
+  width: number;
+  height: number;
+}
+
+/** Häufig genutzte quadratische, Hoch- und Querformate. */
+export const IMAGE_SIZE_PRESETS = [
+  [512, 512],
+  [512, 768],
+  [768, 512],
+  [512, 1024],
+  [1024, 512],
+  [1024, 1024],
+  [768, 1024],
+  [1024, 768],
+  [1536, 1024],
+  [1024, 1536],
+] as const;
+
 export interface AppSettings {
   /** Sprache der Oberfläche und der Prompts (Standard beim ersten Start: Englisch) */
   language: Lang;
@@ -578,6 +605,8 @@ export interface AppSettings {
   editorWidth: number;
   /** Export/Kopieren: Szenen als Überschriften (Gliederung) statt mit „* * *“ getrennt */
   exportSceneHeadings: boolean;
+  /** Bildgenerierung über txt2img oder eine OpenAI-kompatible images/generations-API */
+  image: ImageSettings;
   /** zuletzt genutzte Auswahl pro Werkzeug */
   lastSelections: Record<string, { promptId?: string; model?: ModelRef; inputs?: InputValues }>;
 }
@@ -595,6 +624,13 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editorFontSize: 18,
   editorWidth: 720,
   exportSceneHeadings: true,
+  image: {
+    endpoint: 'http://127.0.0.1:8368/sdapi/v1/txt2img',
+    model: null,
+    apiKey: '',
+    width: 1024,
+    height: 1024,
+  },
   lastSelections: {},
 };
 
