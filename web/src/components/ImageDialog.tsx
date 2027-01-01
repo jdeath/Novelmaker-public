@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, ImagePlus } from 'lucide-react';
-import type { GenerateRequest, ModelRef } from '@novelmaker/shared';
+import type { GenerateRequest, ImageFormat, ModelRef } from '@novelmaker/shared';
 import { api, download, streamSSE } from '../lib/api';
 import { t } from '../lib/i18n';
 import { toast } from '../lib/store';
@@ -8,12 +8,11 @@ import { useSettings } from '../lib/queries';
 import { Button, Field, Input, Modal, Textarea } from './ui';
 import { ModelPicker, useDefaultModel } from './ai';
 import { ImageSizeFields } from './ImageSizeFields';
+import { ImageFormatSelect } from './ImageFormatSelect';
 
 export interface ImageDraft {
   prompt: string;
   source: 'chapter' | 'selection' | 'cover';
-  /** Unveränderter Text für den optionalen KI-Zusammenfassungs-Schritt. */
-  sourceText: string;
   novelId: string;
   sceneId?: string;
 }
@@ -50,6 +49,7 @@ export function ImageDialog({ draft, onClose, onInsert }: Props) {
   const [instruction, setInstruction] = useState(DEFAULT_PROMPT_INSTRUCTION);
   const [width, setWidth] = useState(1024);
   const [height, setHeight] = useState(1024);
+  const [format, setFormat] = useState<ImageFormat>('png');
   const [images, setImages] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [summarizing, setSummarizing] = useState(false);
@@ -78,6 +78,7 @@ export function ImageDialog({ draft, onClose, onInsert }: Props) {
     setInstruction(defaultInstruction(draft.source));
     setWidth(settings?.image?.width ?? 1024);
     setHeight(settings?.image?.height ?? 1024);
+    setFormat(settings?.image?.format ?? 'png');
     setImages([]);
     setError('');
     setBusy(false);
@@ -101,7 +102,7 @@ export function ImageDialog({ draft, onClose, onInsert }: Props) {
     setImages([]);
     setError('');
     try {
-      const result = await api.post<{ images: string[] }>('/api/images/generate', { prompt, negativePrompt, width, height, model: model ?? undefined });
+      const result = await api.post<{ images: string[] }>('/api/images/generate', { prompt, negativePrompt, width, height, format, model: model ?? undefined });
       if (id === operation.current) setImages(result.images);
     } catch (e) {
       if (id === operation.current) setError(e instanceof Error ? e.message : String(e));
@@ -116,7 +117,7 @@ export function ImageDialog({ draft, onClose, onInsert }: Props) {
       setError(t('Please choose a model.'));
       return;
     }
-    if (!draft.sourceText.trim()) {
+    if (!prompt.trim()) {
       setError(t('The scene has no text yet.'));
       return;
     }
@@ -143,7 +144,7 @@ export function ImageDialog({ draft, onClose, onInsert }: Props) {
       model: promptModel,
       novelId: draft.novelId,
       sceneId: draft.sceneId,
-      message: draft.sourceText,
+      message: prompt,
     };
     try {
       await streamSSE(
@@ -214,7 +215,7 @@ export function ImageDialog({ draft, onClose, onInsert }: Props) {
         <Field label={t('Text model for image prompt')} hint={t('Used to summarize the source text into an editable image prompt.')}>
           <div className="flex flex-wrap items-center gap-2">
             <ModelPicker value={promptModel} onChange={setPromptModel} />
-            <Button size="sm" loading={summarizing} disabled={!promptModel || !draft.sourceText.trim() || busy || !!inserting} onClick={() => void summarize()}>
+            <Button size="sm" loading={summarizing} disabled={!promptModel || !prompt.trim() || busy || !!inserting} onClick={() => void summarize()}>
               {t('Generate Image Prompt')}
             </Button>
           </div>
@@ -239,6 +240,9 @@ export function ImageDialog({ draft, onClose, onInsert }: Props) {
         <Field label={t('Negative prompt')}>
           <Input value={negativePrompt} onChange={(e) => setNegativePrompt(e.target.value)} />
         </Field>
+        <div className="mt-3">
+          <ImageFormatSelect value={format} onChange={setFormat} />
+        </div>
         <ImageSizeFields
           width={width}
           height={height}

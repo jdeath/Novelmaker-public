@@ -291,7 +291,7 @@ function Toolbar({ outline, sceneId, novelWords, sceneWords, manuscript }: { out
         text = [chapter.title, ...scenes.map((s) => s.text)].filter(Boolean).join('\n\n');
       }
       if (!text.trim()) return toast.error(t('The scene has no text yet.'));
-      setImageDraft({ prompt: text, source, sourceText: text, novelId, sceneId: activeScene });
+      setImageDraft({ prompt: text, source, novelId, sceneId: activeScene });
     } catch (e) {
       toast.error(e);
     }

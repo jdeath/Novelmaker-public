@@ -1,6 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import JSZip from 'jszip';
+import { imageSize } from 'image-size';
 import { buildApp } from '../src/app';
 import { openDb, type DB } from '../src/db';
 import { updateAppSettings } from '../src/repo/settings';
@@ -12,6 +14,7 @@ let server: Server;
 let lastBody: any;
 let lastAuth: string | undefined;
 let upstreamPort: number;
+const TEST_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -26,7 +29,7 @@ beforeAll(async () => {
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ images: ['aGVsbG8='] }));
+      res.end(JSON.stringify({ images: lastBody.prompt === 'format' ? [TEST_PNG] : ['aGVsbG8='] }));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -36,7 +39,7 @@ beforeAll(async () => {
   app = await buildApp(db, { serveWeb: false });
   updateAppSettings(db, {
     language: 'en',
-    image: { endpoint: `http://127.0.0.1:${address.port}/sdapi/v1/txt2img`, apiKey: 'test-key', width: 512, height: 768 },
+    image: { format: 'png', endpoint: `http://127.0.0.1:${address.port}/sdapi/v1/txt2img`, apiKey: 'test-key', width: 512, height: 768 },
   });
 });
 
@@ -55,6 +58,7 @@ async function api<T = any>(method: string, url: string, body?: unknown): Promis
 describe('image generation API', () => {
   it('keeps the API key server-side and relays txt2img fields', async () => {
     const settings = await api('GET', '/api/settings');
+    expect(settings.image.format).toBe('png');
     expect(settings.image.apiKey).toBe('');
     expect(settings.image.hasApiKey).toBe(true);
     const exported = exportJson(db) as any;
@@ -66,7 +70,7 @@ describe('image generation API', () => {
     expect(patched.image.hasApiKey).toBe(true);
     const result = await api('POST', '/api/images/generate', { prompt: 'A rainy city', negativePrompt: 'blur' });
     expect(result.images).toEqual(['data:image/png;base64,aGVsbG8=']);
-    expect(lastBody).toEqual({ prompt: 'A rainy city', negative_prompt: 'blur', width: 512, height: 768 });
+    expect(lastBody).toEqual({ prompt: 'A rainy city', negative_prompt: 'blur', width: 512, height: 768, response_format: 'png' });
     expect(lastAuth).toBe('Bearer test-key');
   });
 
@@ -77,6 +81,17 @@ describe('image generation API', () => {
     const res = await app.inject({ method: 'POST', url: '/api/images/generate', payload: { prompt: 'fail' } });
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toContain('bad prompt');
+  });
+
+  it('converts generated images to the selected output format', async () => {
+    const result = await api('POST', '/api/images/generate', { prompt: 'format', format: 'webp' });
+    expect(lastBody.response_format).toBe('webp');
+    expect(result.images).toHaveLength(1);
+    expect(result.images[0].startsWith('data:image/webp;base64,')).toBe(true);
+    const bytes = Buffer.from(result.images[0].split(',')[1], 'base64');
+    const size = imageSize(bytes);
+    expect(size.width).toBe(1);
+    expect(size.height).toBe(1);
   });
 
   it('uses a selected provider model for llama-swap image APIs', async () => {
@@ -113,6 +128,12 @@ describe('image generation API', () => {
     const novel = await api('POST', '/api/novels', { title: 'Prompt images' });
     const outline = await api('GET', `/api/novels/${novel.id}/outline`);
     const sceneId = outline.acts[0].chapters[0].scenes[0].id;
+    await api('PATCH', `/api/scenes/${sceneId}`, {
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Other manuscript text that must not be sent.' }] }],
+      },
+    });
     const preview = await api('POST', '/api/preview', {
       kind: 'preview',
       prompt: {
@@ -168,5 +189,33 @@ describe('image generation API', () => {
     expect(coverImage.statusCode).toBe(200);
     expect(coverImage.headers['content-type']).toBe('image/png');
     expect(coverImage.rawPayload.toString()).toBe('hello');
+  });
+
+  it('embeds story images in Word export, including image-only scenes', async () => {
+    const png = TEST_PNG;
+    const novel = await api('POST', '/api/novels', { title: 'Word images' });
+    const outline = await api('GET', `/api/novels/${novel.id}/outline`);
+    const sceneId = outline.acts[0].chapters[0].scenes[0].id;
+    const stored = await api('POST', '/api/story-images', {
+      novelId: novel.id,
+      src: `data:image/png;base64,${png}`,
+      prompt: 'A rainy city',
+    });
+    await api('PATCH', `/api/scenes/${sceneId}`, {
+      content: {
+        type: 'doc',
+        content: [{ type: 'storyImage', attrs: { imageId: stored.id, alt: 'A rainy city', prompt: 'A rainy city' } }],
+      },
+    });
+
+    const res = await app.inject({ method: 'GET', url: `/api/novels/${novel.id}/export/docx?sceneHeadings=0` });
+    expect(res.statusCode).toBe(200);
+    const zip = await JSZip.loadAsync(res.rawPayload);
+    const mediaName = Object.keys(zip.files).find((name) => name.startsWith('word/media/') && name.endsWith('.png'));
+    expect(mediaName).toBeTruthy();
+    expect(await zip.file(mediaName!)!.async('nodebuffer')).toEqual(Buffer.from(png, 'base64'));
+    const xml = await zip.file('word/document.xml')!.async('string');
+    expect(xml).toContain('<wp:inline');
+    expect(xml).toContain('A rainy city');
   });
 });

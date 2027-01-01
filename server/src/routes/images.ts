@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { t, type ModelRef } from '@novelmaker/shared';
+import { IMAGE_FORMATS, t, type ImageFormat, type ModelRef } from '@novelmaker/shared';
 import { fetch, type Response } from 'undici';
 import type { AppContext } from '../app';
 import { HttpError } from '../db';
@@ -7,6 +7,7 @@ import { getProvider } from '../repo/llm';
 import { getAppSettings } from '../repo/settings';
 import { getStoryImage, saveStoryImage } from '../repo/storyImages';
 import { imageBytes } from '../services/imageSource';
+import { formatImage } from '../services/imageFormat';
 
 interface StoreBody {
   novelId?: string;
@@ -19,6 +20,7 @@ interface GenerateBody {
   negativePrompt?: string;
   width?: number;
   height?: number;
+  format?: ImageFormat;
   /** Optional image model from the existing provider/model collections (e.g. llama-swap). */
   model?: ModelRef;
 }
@@ -82,6 +84,9 @@ export function registerImageRoutes(app: FastifyInstance, { db }: AppContext) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 64 || height < 64 || width > 4096 || height > 4096)
       throw new HttpError(400, t('Image width and height must be whole numbers between 64 and 4096.'));
 
+    const format = req.body?.format ?? settings.format ?? 'png';
+    if (!IMAGE_FORMATS.includes(format)) throw new HttpError(400, t('Invalid image format.'));
+
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     const apiKey = provider?.apiKey || settings.apiKey;
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
@@ -92,6 +97,7 @@ export function registerImageRoutes(app: FastifyInstance, { db }: AppContext) {
           negative_prompt: typeof req.body.negativePrompt === 'string' ? req.body.negativePrompt : '',
           width,
           height,
+          response_format: format,
           ...(model ? { model: model.modelId } : {}),
         };
     let res: Response;
@@ -117,7 +123,12 @@ export function registerImageRoutes(app: FastifyInstance, { db }: AppContext) {
       : Array.isArray(data?.data)
         ? data.data.map((x) => (x && typeof x === 'object' ? ((x as { b64_json?: unknown; url?: unknown }).b64_json ?? (x as { url?: unknown }).url) : x))
         : [];
-    const images = raw.filter((x): x is string => typeof x === 'string' && !!x).map(imageUrl);
+    const images = await Promise.all(
+      raw
+        .filter((x): x is string => typeof x === 'string' && !!x)
+        .map(imageUrl)
+        .map((src) => formatImage(src, format)),
+    );
     if (!images.length) throw new HttpError(502, t('The image generation API returned no images.'));
     return { images };
   });

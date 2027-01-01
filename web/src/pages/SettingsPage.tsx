@@ -25,6 +25,7 @@ import { toast, useUi } from '../lib/store';
 import { Badge, Button, Checkbox, cn, confirmDialog, Empty, Field, formatDate, Input, Modal, Select, Spinner, Tabs, Textarea } from '../components/ui';
 import { ModelPicker, WarningsList } from '../components/ai';
 import { ImageSizeFields } from '../components/ImageSizeFields';
+import { ImageFormatSelect } from '../components/ImageFormatSelect';
 import { backupNow } from '../components/DataMenu';
 import { languageName, LANGUAGES, t, tn, tr, useLang, type Lang } from '../lib/i18n';
 import { TranslatePage } from './TranslatePage';
@@ -272,6 +273,9 @@ function ImageGenerationSettings() {
           />
         </Field>
         <ImageApiKeyInput image={image} />
+      </div>
+      <div className="mt-3">
+        <ImageFormatSelect value={image.format ?? 'png'} onChange={(format) => set({ image: { ...image, format } })} />
       </div>
       <div className="mt-3">
         <ImageSizeFields

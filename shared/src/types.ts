@@ -557,7 +557,12 @@ export interface GenerationLog {
   error: string | null;
 }
 
+export const IMAGE_FORMATS = ['png', 'jpg', 'webp'] as const;
+export type ImageFormat = (typeof IMAGE_FORMATS)[number];
+
 export interface ImageSettings {
+  /** Gewünschtes Ausgabeformat; PNG ist der Standard. */
+  format: ImageFormat;
   /** Vollständiger txt2img- oder OpenAI images/generations-Endpunkt. */
   endpoint: string;
   /** Optionales Standardbildmodell aus einer Anbieter-/Modellsammlung (z. B. llama-swap). */
@@ -625,6 +630,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   editorWidth: 720,
   exportSceneHeadings: true,
   image: {
+    format: 'png',
     endpoint: 'http://127.0.0.1:8368/sdapi/v1/txt2img',
     model: null,
     apiKey: '',

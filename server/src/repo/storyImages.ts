@@ -7,6 +7,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 export interface StoredStoryImage {
   id: string;
+  novelId: string;
   mime: string;
   data: Buffer;
   prompt: string;
@@ -33,9 +34,9 @@ export function saveStoryImage(db: DB, novelId: string, mime: string, data: Buff
 }
 
 export function getStoryImage(db: DB, id: string): StoredStoryImage {
-  const r = db.prepare('SELECT id, mime, data, prompt FROM story_images WHERE id = ?').get(id) as
-    | { id: string; mime: string; data: Buffer; prompt: string }
+  const r = db.prepare('SELECT id, novel_id, mime, data, prompt FROM story_images WHERE id = ?').get(id) as
+    | { id: string; novel_id: string; mime: string; data: Buffer; prompt: string }
     | undefined;
   if (!r) notFound(t('Image not found'));
-  return { ...r, data: r.data as Buffer };
+  return { id: r.id, novelId: r.novel_id, mime: r.mime, data: r.data as Buffer, prompt: r.prompt };
 }

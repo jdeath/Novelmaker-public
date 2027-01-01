@@ -113,7 +113,7 @@ export function registerNovelRoutes(app: FastifyInstance, { db }: AppContext) {
     if (format === 'clipboard') return { label: plan.label, ...renderClipboard(plan) };
     const name = scope === 'novel' ? plan.novel.title : `${plan.novel.title} - ${plan.label}`;
     if (format === 'markdown') return sendMarkdown(reply, name, renderMarkdown(plan));
-    return sendDocx(reply, name, await renderDocx(plan));
+    return sendDocx(reply, name, await renderDocx(plan, db));
   });
   /** Kodex, Snippets oder Chats als Word oder Markdown; bei Chats mit ?item=<Chat-ID> nur dieser eine Chat. */
   type ExtrasReq = { Params: P & { what: string; format: string }; Querystring: { item?: string } };

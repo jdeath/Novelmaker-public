@@ -441,7 +441,7 @@ function CoverField({ novel, onChanged }: { novel: Novel; onChanged: (n: Novel) 
   const [generateDraft, setGenerateDraft] = useState<ImageDraft | null>(null);
   const openGenerate = () => {
     const text = [novel.title, novel.author, novel.description, novel.summary].filter(Boolean).join('\n\n') || novel.title || t('Untitled');
-    setGenerateDraft({ prompt: text, source: 'cover', sourceText: text, novelId: novel.id });
+    setGenerateDraft({ prompt: text, source: 'cover', novelId: novel.id });
   };
   const upload = async (file: File) => {
     setBusy(true);
